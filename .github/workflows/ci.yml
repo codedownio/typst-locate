@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: arc-public-small
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: ./.github/actions/arc_env
+
+    - name: Build and test
+      run: nix build -L .#default
+
+  static:
+    name: Static
+    runs-on: arc-public-small
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: ./.github/actions/arc_env
+
+    - name: Build
+      run: |
+        nix build -L .#static
+        file -L result/bin/typst-locate | grep -q 'statically linked'
