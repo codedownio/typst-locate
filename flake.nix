@@ -12,7 +12,7 @@
 
         src = lib.fileset.toSource {
           root = ./.;
-          fileset = lib.fileset.unions [./Cargo.toml ./Cargo.lock ./src ./tests];
+          fileset = lib.fileset.unions [./Cargo.toml ./Cargo.lock ./build.rs ./src ./tests];
         };
 
         build = p: p.rustPlatform.buildRustPackage {

@@ -227,3 +227,23 @@ fn no_answer_away_from_text() {
     assert_eq!(doc.inverse(1, 500.0, 800.0), "");
     assert_eq!(doc.inverse(9, 100.0, 100.0), "");
 }
+
+#[test]
+fn reports_the_typst_it_is_built_with() {
+    let output = Command::new(env!("CARGO_BIN_EXE_typst-locate"))
+        .arg("--typst-version")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+
+    let manifest =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    let pinned = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("typst = \"=")?.strip_suffix('"'))
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        format!("{pinned}\n")
+    );
+}
