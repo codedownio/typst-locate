@@ -8,11 +8,11 @@
         pkgs = import nixpkgs { inherit system; };
         inherit (pkgs) lib;
 
-        version = (lib.importTOML ./Cargo.toml).package.version;
+        version = lib.removeSuffix "\n" (builtins.readFile ./VERSION);
 
         src = lib.fileset.toSource {
           root = ./.;
-          fileset = lib.fileset.unions [./Cargo.toml ./Cargo.lock ./build.rs ./src ./tests];
+          fileset = lib.fileset.unions [./Cargo.toml ./Cargo.lock ./VERSION ./build.rs ./src ./tests];
         };
 
         build = p: p.rustPlatform.buildRustPackage {

@@ -29,6 +29,10 @@ Typst's id for stdin, as the render gave it.
 
 ## Releases
 
+A version is the Typst version it's built against plus a fourth number for typst-locate's own
+changes, so 0.15.1.0 is the first release on Typst 0.15.1. It lives in `VERSION`; `Cargo.toml`
+carries only the first three parts, as Cargo requires.
+
 Each release has static Linux builds (x86_64 and aarch64) and macOS builds (x86_64 and aarch64),
 from `nix build .#grandCombinedGithubArtifacts`.
 

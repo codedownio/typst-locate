@@ -2269,7 +2269,7 @@ dependencies = [
 
 [[package]]
 name = "typst-locate"
-version = "0.1.1"
+version = "0.14.2"
 dependencies = [
  "dirs",
  "typst",

@@ -1,7 +1,12 @@
 use std::fs;
 
-// The version of the typst crate in Cargo.lock, for --typst-version
+// The version in VERSION, for --version, and the version of the typst crate in Cargo.lock, for
+// --typst-version
 fn main() {
+    println!("cargo:rerun-if-changed=VERSION");
+    let own = fs::read_to_string("VERSION").expect("VERSION");
+    println!("cargo:rustc-env=TYPST_LOCATE_VERSION={}", own.trim());
+
     println!("cargo:rerun-if-changed=Cargo.lock");
     let lock = fs::read_to_string("Cargo.lock").expect("Cargo.lock");
     let version = lock
