@@ -7,7 +7,7 @@ when that renders with `typst compile -`. It uses the forward and inverse search
 
 Each query compiles the document again, so it has to see the same compiler version, fonts and
 packages as the render did. A release of typst-locate is built against one version of Typst, the
-one in its `Cargo.toml`.
+one in its `Cargo.toml`, and `typst-locate --typst-version` prints it.
 
 ```
 typst-locate [--root DIR] [--package-path DIR] [--package-cache-path DIR] [--font-path DIR]... [--ignore-system-fonts] [--ppi N]

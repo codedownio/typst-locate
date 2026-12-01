@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{self, ExitCode};
 use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,6 +20,7 @@ use typst_kit::fonts::{FontSlot, Fonts};
 static STDIN_ID: LazyLock<FileId> = LazyLock::new(|| FileId::new_fake(VirtualPath::new("<stdin>")));
 
 const USAGE: &str = "usage: typst-locate [--root DIR] [--package-path DIR] [--package-cache-path DIR] [--font-path DIR]... [--ignore-system-fonts] [--ppi N]
+       typst-locate --typst-version
 
 Answers a RENDER_QUERY from lsp-export-server for a document rendered with `typst compile -`.";
 
@@ -62,6 +63,10 @@ impl Args {
                         .to_str()
                         .and_then(|v| v.parse().ok())
                         .ok_or("--ppi needs a number")?
+                }
+                Some("--typst-version") => {
+                    println!("{}", env!("TYPST_VERSION"));
+                    process::exit(0)
                 }
                 Some("-h" | "--help") => return Err(USAGE.into()),
                 _ => return Err(format!("unknown argument {}\n\n{USAGE}", arg.display())),

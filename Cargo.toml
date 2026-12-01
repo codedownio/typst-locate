@@ -1,6 +1,6 @@
 [package]
 name = "typst-locate"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Maps between source positions and places in a Typst document's pages"
 license = "Apache-2.0"
