@@ -7,17 +7,22 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use typst::diag::{FileError, FileResult, PackageError};
-use typst::foundations::{Bytes, Datetime};
-use typst::layout::{Abs, Frame, FrameItem, PagedDocument, Point, Transform};
-use typst::syntax::{FileId, LinkedNode, Side, Source, Span, SyntaxKind, VirtualPath};
+use typst::foundations::{Bytes, Datetime, Duration};
+use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
+use typst::syntax::{
+    FileId, LinkedNode, RootedPath, Side, Source, Span, SyntaxKind, VirtualPath, VirtualRoot,
+};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
-use typst_ide::{IdeWorld, Jump, jump_from_click};
-use typst_kit::fonts::{FontSlot, Fonts};
+use typst_ide::{IdeWorld, Jump, jump_from_click_in_frame};
+use typst_kit::fonts::{self, FontStore};
+use typst_layout::PagedDocument;
 
 // The id `typst compile -` gives its input
-static STDIN_ID: LazyLock<FileId> = LazyLock::new(|| FileId::new_fake(VirtualPath::new("<stdin>")));
+static STDIN_ID: LazyLock<FileId> = LazyLock::new(|| {
+    FileId::unique(RootedPath::new(VirtualRoot::Project, VirtualPath::new("<stdin>").unwrap()))
+});
 
 const USAGE: &str = "usage: typst-locate [--root DIR] [--package-path DIR] [--package-cache-path DIR] [--font-path DIR]... [--ignore-system-fonts] [--ppi N]
        typst-locate --version
@@ -86,8 +91,7 @@ struct LocateWorld {
     entry: PathBuf,
     package_dirs: Vec<PathBuf>,
     library: LazyHash<Library>,
-    book: LazyHash<FontBook>,
-    fonts: Vec<FontSlot>,
+    fonts: FontStore,
     sources: Mutex<HashMap<FileId, FileResult<Source>>>,
     files: Mutex<HashMap<FileId, FileResult<Bytes>>>,
     now: i64,
@@ -105,10 +109,15 @@ impl LocateWorld {
             args.package_cache_path
                 .or_else(|| dirs::cache_dir().map(|d| d.join("typst/packages"))),
         ];
-        let fonts = Fonts::searcher()
-            .include_system_fonts(!args.ignore_system_fonts)
-            .include_embedded_fonts(true)
-            .search_with(&args.font_paths);
+        // In the order `typst compile` adds them, since the font book's indices follow it
+        let mut fonts = FontStore::new();
+        if !args.ignore_system_fonts {
+            fonts.extend(fonts::system());
+        }
+        fonts.extend(fonts::embedded());
+        for path in &args.font_paths {
+            fonts.extend(fonts::scan(path));
+        }
         let now = env::var("SOURCE_DATE_EPOCH")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -122,8 +131,7 @@ impl LocateWorld {
             entry,
             package_dirs: package_dirs.into_iter().flatten().collect(),
             library: LazyHash::new(Library::default()),
-            book: LazyHash::new(fonts.book),
-            fonts: fonts.fonts,
+            fonts,
             sources: Mutex::new(HashMap::new()),
             files: Mutex::new(HashMap::new()),
             now,
@@ -134,9 +142,9 @@ impl LocateWorld {
         if id == *STDIN_ID {
             return Ok(self.entry.clone());
         }
-        let root = match id.package() {
-            None => self.root.clone(),
-            Some(spec) => self
+        let root = match id.root() {
+            VirtualRoot::Project => self.root.clone(),
+            VirtualRoot::Package(spec) => self
                 .package_dirs
                 .iter()
                 .map(|dir| {
@@ -147,7 +155,7 @@ impl LocateWorld {
                 .find(|dir| dir.is_dir())
                 .ok_or_else(|| FileError::Package(PackageError::NotFound(spec.clone())))?,
         };
-        id.vpath().resolve(&root).ok_or(FileError::AccessDenied)
+        id.vpath().realize(&root).map_err(|_| FileError::AccessDenied)
     }
 
     fn read(&self, id: FileId) -> FileResult<Vec<u8>> {
@@ -164,7 +172,8 @@ impl LocateWorld {
         if self.entry.canonicalize().ok().as_ref() == Some(&path) {
             return Some(*STDIN_ID);
         }
-        VirtualPath::within_root(&path, &self.root).map(|vpath| FileId::new(None, vpath))
+        let vpath = VirtualPath::virtualize(&self.root, &path).ok()?;
+        Some(RootedPath::new(VirtualRoot::Project, vpath).intern())
     }
 }
 
@@ -174,7 +183,7 @@ impl World for LocateWorld {
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        &self.book
+        self.fonts.book()
     }
 
     fn main(&self) -> FileId {
@@ -203,11 +212,12 @@ impl World for LocateWorld {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        self.fonts.get(index)?.get()
+        self.fonts.font(index)
     }
 
-    fn today(&self, offset: Option<i64>) -> Option<Datetime> {
-        let days = (self.now + offset.unwrap_or(0) * 3600).div_euclid(86400);
+    fn today(&self, offset: Option<Duration>) -> Option<Datetime> {
+        let offset = offset.map_or(0, |offset| offset.seconds() as i64);
+        let days = (self.now + offset).div_euclid(86400);
         let (year, month, day) = civil_from_days(days);
         Datetime::from_ymd(year, month, day)
     }
@@ -326,7 +336,7 @@ fn forward(
     let offset = cursor.saturating_sub(node.offset());
 
     let (page, glyphs) = document
-        .pages
+        .pages()
         .iter()
         .enumerate()
         .find_map(|(index, page)| {
@@ -465,13 +475,13 @@ fn inverse(
     x: f64,
     y: f64,
 ) -> Option<String> {
-    let frame = without_links(&document.pages.get(page.checked_sub(1)?)?.frame);
+    let frame = without_links(&document.pages().get(page.checked_sub(1)?)?.frame);
     let Jump::File(id, offset) =
-        jump_from_click(world, document, &frame, Point::new(Abs::pt(x), Abs::pt(y)))?
+        jump_from_click_in_frame(world, document, &frame, Point::new(Abs::pt(x), Abs::pt(y)))?
     else {
         return None;
     };
-    if id.package().is_some() {
+    if matches!(id.root(), VirtualRoot::Package(_)) {
         return None;
     }
     let source = world.source(id).ok()?;

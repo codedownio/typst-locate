@@ -1,6 +1,6 @@
 [package]
 name = "typst-locate"
-version = "0.14.2"
+version = "0.15.1"
 edition = "2024"
 description = "Maps between source positions and places in a Typst document's pages"
 license = "Apache-2.0"
@@ -8,9 +8,10 @@ repository = "https://github.com/codedownio/typst-locate"
 
 [dependencies]
 dirs = "6"
-typst = "=0.14.2"
-typst-ide = "=0.14.2"
-typst-kit = { version = "=0.14.2", default-features = false, features = ["fonts", "embed-fonts"] }
+typst = "=0.15.1"
+typst-ide = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-kit = { version = "=0.15.1", default-features = false, features = ["scan-fonts", "embedded-fonts"] }
 
 [profile.release]
 lto = true
